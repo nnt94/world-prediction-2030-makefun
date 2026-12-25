@@ -48,12 +48,22 @@
 // Chosen mechanism: role reversal of the most-quoted support phrase.
 // Everyone alive has begged "can I speak to a human?"; in 2030 our agents
 // do the begging-by-hold-music, and the human is the escalation path.
-import { mkdirSync, writeFileSync } from "node:fs";
+//
+// Revise pass after first playtest (138/180): "says to you" was flat, so
+// customer service now begs — mirroring exactly what humans do today —
+// and the hold gained a cause: a $4.99 refund. That petty, specific sum
+// is the eerie-plausibility anchor (six hours of agent time, five
+// dollars at stake) and puts the punchline in the last three words.
+// Colon + second sentence beat the comma version on grammar and length:
+// final 136/180, plain printable ASCII, no smart quotes or em dash.
+// Same pass fixed a real defect: README promised a byte-exact read-back
+// the first version did not do; validation below now matches the README.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 const line =
-  "In 2030, 'Can I speak to a human?' will be what customer service " +
-  "says to you, after your agent has kept their agent on hold for six hours.";
+  "In 2030, customer service will beg: 'Can I speak to a human?' " +
+  "Your agent has kept their agent on hold for six hours over a $4.99 refund.";
 
 const count = [...line].length;
 if (count < 1 || count > 180) {
@@ -62,10 +72,28 @@ if (count < 1 || count > 180) {
 if (line.includes("\n") || line.includes("\r")) {
   throw new Error("entry must be exactly one line");
 }
+if (line !== line.trim()) {
+  throw new Error("entry must not have leading/trailing whitespace");
+}
+// Reject invisible padding that a character count alone would miss:
+// NBSP, zero-width space/joiners, BOM, and other Unicode spaces.
+if (/[\u00a0\u2000-\u200b\u202f\u205f\u3000\ufeff]/.test(line)) {
+  throw new Error("entry must not contain NBSP/zero-width/BOM characters");
+}
+if (!/^[\x20-\x7e]+$/.test(line)) {
+  throw new Error("entry must be plain printable ASCII, no smart quotes");
+}
 
 const out = process.env.ENTRY_OUT || "/output/entry.txt";
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, line + "\n", "utf8");
+const payload = Buffer.from(line + "\n", "utf8");
+writeFileSync(out, payload);
+
+// Byte-exact read-back: guards against encoding/newline translation.
+const back = readFileSync(out);
+if (!back.equals(payload)) {
+  throw new Error("read-back mismatch: written bytes differ from entry line");
+}
 
 console.log(line);
 console.log(`(${count}/180 characters, 1 line) -> ${out}`);
